@@ -1,0 +1,37 @@
+name: Lean verification
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MATHLIB_NO_CACHE_ON_UPDATE: "1"
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Set up the pinned Lean toolchain
+        uses: leanprover/lean-action@ba3fdfe5c4476c925da13bf11a005ddb47e47aee # v1
+        with:
+          auto-config: "false"
+          build: "false"
+          test: "false"
+          lint: "false"
+          use-github-cache: "false"
+          use-mathlib-cache: "false"
+      - name: Fetch only the required Mathlib cache
+        run: >-
+          lake exe cache get Mathlib.Data.Real.Basic Mathlib.Data.Set.Basic
+          Mathlib.Data.Finset.Basic Mathlib.Tactic.Linarith
+          Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+      - name: Build every proof with warnings treated as failures
+        run: lake --wfail build
+      - name: Replay the connected contract and transitive axiom audit
+        run: lake env lean -DwarningAsError=true GrayZone.lean
