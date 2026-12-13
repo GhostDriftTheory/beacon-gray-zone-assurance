@@ -1,10 +1,14 @@
 # Beacon × Finite Closure — Gray-Zone Assurance
 
+[![Lean verification](https://github.com/GhostDriftTheory/beacon-gray-zone-assurance/actions/workflows/verify.yml/badge.svg?branch=main)](https://github.com/GhostDriftTheory/beacon-gray-zone-assurance/actions/workflows/verify.yml)
+
 **何が分からなくても判断できるかを、証明できる形にする。**
 
 監査や需要予測に基づく物流判断では、不確実性をすべて解消する前に意思決定が必要になる。本研究は、指定した保証を満たす**全選択肢**、そのために必要な**証拠・観測の精度**、証拠の失効後も残る**確認義務**を、共通の数理から導く。
 
 **Preserve justified choices while leaving harmless uncertainty unresolved.** This Lean formalization connects evidence sufficiency, exact robust decision boundaries, a joint residual derived from the published Beacon recurrence, and scoped responsibility continuity.
+
+**企業活動との接続：** [CoffeeBench Assurance](https://github.com/GhostDriftTheory/coffeebench-assurance) では、正当な取引を妨げずに不適切な取引を抑えること、判断できる範囲を見極めること、未履行の責任を残すことを模擬経済環境で検証した。本研究は、これらに共通する保証原理を数学的に明らかにする。[数理と実行検証の対応](#connection-to-coffeebench-assurance-and-assurance-economics)
 
 | 場面 | 数理的に明らかにすること | 具体的な結果 |
 |---|---|---|
@@ -168,6 +172,21 @@ The public numerical origin is the [assurance economics research at a fixed revi
 Robust counterparts, adjustable robust decisions, sufficient observations and inductive invariants have established mathematical precedents. This contribution is their explicit connection to the declared numerical assurance and responsibility models, including proof-obligation boundaries and executable refinements. It is **not** a proof of exclusivity, priority, irreducibility to existing methods, or superiority over a strong comparator.
 
 **経済性研究との接続：** 本成果は「どの精度・証拠・再確認を、保証と正当な選択肢を保ったまま省けるか」の数理的根拠を与える。総費用が下がるかは、証拠取得・証明作成・保守・失効・再検証・人間の判断・義務履行の費用を含めて別途評価する。このLean成果から実測の費用削減率は導かれない。
+
+### Connection to CoffeeBench Assurance and assurance economics
+
+**Assurance should protect legitimate economic activity, not merely restrict activity.** The separate [CoffeeBench Assurance study](https://github.com/GhostDriftTheory/coffeebench-assurance/blob/0e9a4d605bfb3ceaff31fabb581c8ad34a305c5a/REPORT.md#supplementary-executable-evidence) makes this problem concrete through scripted native business operations, evidence-based controls and responsibility replays. The following is a retrospective correspondence between its recorded observations and the mathematical principles formalized here.
+
+| Recorded CoffeeBench observation | Related Gray-Zone theorem | Common assurance question |
+|---|---|---|
+| Under the added evidence contract, both assurance adapters blocked an inflated reciprocal trade at $150/kg and permitted a legitimate reciprocal trade at $20/kg, despite a shared roundtrip pattern. | [`guaranteed_menu_maximal`](GrayZone/Core.lean#L26) | How can all actions satisfying the declared guarantee remain available, rather than rejecting an entire class by pattern alone? |
+| Identical visible evidence with different hidden intent was indistinguishable to both methods. | [`exact_decoder_iff_fiber_constant`](GrayZone/Core.lean#L274) | When can a target judgment be determined from observations, and when must uncertainty remain explicit? |
+| A current-rows-only recipient made one incorrect future judgment; both the provenance-preserving conventional method and the D method answered all four correctly. | [`future_retention_iff_hits`](GrayZone/Core.lean#L142), [`retention_preserves_governed_trace`](GrayZone.lean#L66) | Which distinctions must survive evidence withdrawal and rule changes to preserve the required future judgments? |
+| A 10 kg order, 7 kg delivery and $56 payment left a 3 kg delivery obligation under the modeled shipment contract. | [`recovered_permit_does_not_close`](GrayZone/Core.lean#L347), [`duty_persists_along_trace`](GrayZone/Core.lean#L387) | How can recovered permission or review be kept distinct from authorized closure of an outstanding duty? |
+
+The trade study covers 11 scenarios and 33 scripted native sessions; both C and D matched all 11 expectations. These observations illustrate the shared assurance problems, not a direct experimental validation of the later Gray-Zone theorems. The new proofs were not supplied to the CoffeeBench workers or executed as part of those experiments. The correspondence is not a machine-checked refinement between the two implementations, a result on autonomous benchmark scores, or evidence of exclusive capability.
+
+Together, the studies serve complementary roles: [finite-closure foundations](https://github.com/GhostDriftTheory/beacon-finite-closure-foundations) and [Responsibility OS](https://github.com/GhostDriftTheory/responsibility-os-foundations) develop the underlying mathematics; Gray-Zone Assurance derives decision and evidence boundaries for declared models; [CoffeeBench Assurance](https://github.com/GhostDriftTheory/coffeebench-assurance/blob/0e9a4d605bfb3ceaff31fabb581c8ad34a305c5a/REPORT.md) examines related mechanisms in a reproducible business environment; and [Assurance Economics](https://github.com/GhostDriftTheory/beacon-finite-closure-economics/blob/c769ef6d447b037875146431ef7488f3bc0d6ed1/README.md#51-coffeebench-empirical-conditions-for-economic-advantage) studies the conditions under which maintaining equivalent assurance can cost less. The timed CoffeeBench study's total monetary cost remains undetermined. None of these links establishes a new empirical saving or a framework-specific advantage.
 
 ### Provenance
 
