@@ -30,7 +30,9 @@ jobs:
         run: >-
           lake exe cache get Mathlib.Data.Real.Basic Mathlib.Data.Set.Basic
           Mathlib.Data.Finset.Basic Mathlib.Tactic.Linarith
-          Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+          Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Tactic.FieldSimp
+          Mathlib.Analysis.SpecificLimits.Basic
+          Mathlib.Algebra.BigOperators.Ring.Finset Mathlib.Algebra.Order.BigOperators.Group.Finset
       - name: Build every proof with warnings treated as failures
         run: lake --wfail build
       - name: Replay the connected contract and transitive axiom audit

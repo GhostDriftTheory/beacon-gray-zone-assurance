@@ -6,7 +6,7 @@
 
 監査や需要予測に基づく物流判断では、不確実性をすべて解消する前に意思決定が必要になる。本研究は、指定した保証を満たす**全選択肢**、そのために必要な**証拠・観測の精度**、証拠の失効後も残る**確認義務**を、共通の数理から導く。
 
-**Preserve justified choices while leaving harmless uncertainty unresolved.** This Lean formalization connects evidence sufficiency, exact robust decision boundaries, a joint residual derived from the published Beacon recurrence, and scoped responsibility continuity.
+**Preserve justified choices while leaving harmless uncertainty unresolved.** This Lean formalization connects evidence sufficiency, exact robust decision boundaries, a joint residual derived from the published Beacon recurrence, scoped responsibility continuity, and the conditions for reusable assurance certificates.
 
 **企業活動との接続：** [CoffeeBench Assurance](https://github.com/GhostDriftTheory/coffeebench-assurance) では、正当な取引を妨げずに不適切な取引を抑えること、判断できる範囲を見極めること、未履行の責任を残すことを模擬経済環境で検証した。本研究は、これらに共通する保証原理を数学的に明らかにする。[数理と実行検証の対応](#connection-to-coffeebench-assurance-and-assurance-economics)
 
@@ -15,6 +15,7 @@
 | 監査の定量診断 | 個別・正味・非相殺の条件を同時に満たす候補と、必要な共同証拠の精度 | 例では共同上限 `B ≤ 6` が必要十分。個々の未知額を正確に同定する必要はない |
 | 需要予測下の物流 | 保証可能な発注範囲、必要な予測精度、将来も実行可能な選択肢 | 例では予測誤差 `20` 以下で十分。任意有限期間の後退計算と非先見的方策の存在が同値 |
 | 証拠の保持と失効 | どの情報を省けるか、どの情報は将来の再判定に必要か | 将来文脈の判定保存を必要十分条件で特徴づけ、全独立失効を許す有限台帳では一意の最小保持集合を証明 |
+| 保証資産の移植・持続性 | 保証境界の精密化、証明書の意味保存移植、変更後の再検査 | 元のBeacon全履歴監査の厳密二点判定、双対証明書の再利用条件、責任継続を形式検証 |
 | 判断後の責任 | 保証回復と既存義務の終了を区別する | 同じスコープ・世代に対する権限付き終了がなければ、既存義務は任意有限履歴を通じて残る |
 
 **検証状況：** Lean **4.19.0** によるローカルビルド・警告をエラーとした再検査・推移的公理監査が成功。GitHub Actions用の設定を同梱している。リモートCIの成功は、公開先で実行された結果によって確認する。
@@ -28,10 +29,10 @@ The public proof map is deliberately small:
 | Source | Main results |
 |---|---|
 | [GrayZone/Core.lean](GrayZone/Core.lean) | Non-vacuous guarantees; `retention_iff_hits`; `all_withdrawals_iff_essential`; exact observation decoders; scoped duties and finite traces |
-| [GrayZone/Audit.lean](GrayZone/Audit.lean) | `robust_iff_check`; `robust_iff_zero_and_budget`; `largest_budget`; executable `checkAudit` and its correctness theorem |
-| [GrayZone/Logistics.lean](GrayZone/Logistics.lean) | `robustStep_iff_menu`; `forecast_tolerance_iff`; `reportRobust_iff`; `finite_horizon_iff`; `first_order_extends_iff`; executable `checkOrder` and its correctness theorem |
-| [GrayZone/Beacon.lean](GrayZone/Beacon.lean) | `trajectory_invariant`; `trajectory_joint_residual`; component and net-depletion enclosures, for arbitrary finite histories |
-| [GrayZone.lean](GrayZone.lean) | Non-vacuous domain bridges; `end_to_end_contract`; `retention_preserves_governed_trace`; actual withdrawal/recovery examples; automatic transitive axiom audit |
+| [GrayZone/Audit.lean](GrayZone/Audit.lean) | `robust_iff_check`; `robust_iff_zero_and_budget`; `largest_budget`; executable `checkAudit` and its correctness theorem; `Support.exact_support`, `Support.affine_robust_iff`, `Support.rhs_update_of_margin`, capped-budget certificates |
+| [GrayZone/Logistics.lean](GrayZone/Logistics.lean) | `robustStep_iff_menu`; `forecast_tolerance_iff`; `reportRobust_iff`; `finite_horizon_iff`; `first_order_extends_iff`; executable `checkOrder` and its correctness theorem; `backward_append`, `backward_prefix_reuse` |
+| [GrayZone/Beacon.lean](GrayZone/Beacon.lean) | `trajectory_invariant`; `trajectory_joint_residual`; component and net-depletion enclosures; `Parametric.trajectory_support`, `Parametric.maximal_closed_form`, `Parametric.support_is_sharp` and published trajectory equivalence |
+| [GrayZone.lean](GrayZone.lean) | Non-vacuous domain bridges; `end_to_end_contract`; `retention_preserves_governed_trace`; actual withdrawal/recovery examples; `Sharp.published_audit_iff`, `Sharp.strict_gain_over_optimal_component_rectangle`, `reused_certificate_keeps_responsibility`; automatic transitive axiom audit |
 
 The original universal specifications and their finite inequality counterparts are defined separately, then proved equivalent. Finite examples illustrate the theorems; they are not substituted for the general proofs.
 
@@ -112,7 +113,33 @@ r_1+r_2\le R_0=\frac{1202}{4199}.
 
 `withdrawal_recovery_keeps_reviews` supplies an additional connected example: the same joint certificate supports both domain decisions; withdrawal to independently valid component bounds removes permission; restoration recovers permission but leaves both scoped reviews open. `retention_preserves_governed_trace` separately derives lifecycle equality from the critical-world evidence criterion under a common update and governance policy.
 
-The numerical enclosure is an **outer bound**, not an exact characterization of reachable states. Exactness of the audit and logistics menus is relative to their declared envelopes; transfer to actual recurrence trajectories is a sufficient guarantee. Interpreting the residuals as monetary effects or demand requires an independently justified model and scaling.
+The original numerical triangle is an **outer bound**, not an exact characterization of reachable states. The original transfer lemmas are sufficient guarantees relative to that envelope. The new endpoint equivalence below is exact for the stated audit and net-depletion specifications across the declared recurrence histories, not for arbitrary predicates or arbitrary systems. Interpreting the residuals as monetary effects or demand requires an independently justified model and scaling.
+
+#### Sharper assurance and reuse
+
+The extension proves the **supremal** residual bounds for the normalized symmetric positive family
+\(u'=k+a u+bv,\ v'=bu+av\), with \(0\le b\le a\le A\), \(A+b<1\), and \(0\le k\le K\).
+The maximal admissible history converges to the fixed point obtained from
+
+\[
+S=\frac{K}{1-A-b},\quad D=\frac{K}{1-A+b},\qquad
+U=\frac{S+D}{2},\quad V=\frac{S-D}{2}.
+\]
+
+The parameterized inductive proof and convergence theorem apply to arbitrary finite histories, not just tested horizons. With the published coefficients, the four projections of the residual pair have minimum zero and sharp upper bounds:
+
+| Projection | Supremum |
+|---|---:|
+| First residual | `8406/29393` |
+| Second residual | `8/29393` |
+| Sum | `1202/4199` |
+| Difference | `2/7` |
+
+The actual maximal discrete published history is a witness approaching these bounds. `Sharp.published_audit_iff` proves that the **original closed audit diagnostic** holds on every finite published history iff it holds at \((0,0)\) and \((8406/29393,8/29393)\). The upper endpoint need not be reached at finite time. `Sharp.strict_gain_over_optimal_component_rectangle` supplies a concrete decision certified by the sharp test but rejected even by an optimal separate-component rectangle. This is a comparison of information representations, not a claim of advantage over a solver using the same exact joint supports. `Sharp.logistics_all_histories_iff` gives the analogous net-depletion endpoint equivalence for the parameter family. Neither result authenticates an input model.
+
+For finite linear constraints, `Support.ExactCertificate` states the independently checkable conditions on a primal attaining witness and nonnegative dual row weights against the original constraints. `certificate_guaranteed_iff` derives an exact non-vacuous threshold test, `transported_certificate_guaranteed_iff` reuses it through an affine image with an explicit objective correspondence, and `reused_certificate_keeps_responsibility` connects the fixed-dual margin test after a right-hand-side change to current evidence/authority/scope gates and persistence of a prior duty. A changed domain must actually satisfy the mapping and freshness premises. The margin test is sufficient, not necessary for all possible new certificates. The capped-budget certificate conditions in `Support.capped_robust_iff` verify an explicit witness; they do not claim a Lean-verified general greedy generator.
+
+The logistics suffix/prefix reuse theorem proves equality of the backward viability result when the recomputed suffix agrees under the unchanged prefix; it does not claim constant-time change detection or a measured maintenance saving. All of these mechanisms are available in principle to an equally capable alternative architecture. Empirical construction and repair costs, including failed reuse attempts, are addressed separately in [Assurance Economics](https://github.com/GhostDriftTheory/beacon-finite-closure-economics). No real AWS product comparison or human labor study is established by these proofs.
 
 ## 2. Executable checkers and their limits
 
@@ -131,7 +158,7 @@ The executable refinement covers these **single-decision checkers**. The general
 Install [Lean through elan](https://github.com/leanprover/elan), then run from the directory containing the Lake configuration:
 
 ```sh
-lake exe cache get Mathlib.Data.Real.Basic Mathlib.Data.Set.Basic Mathlib.Data.Finset.Basic Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring
+lake exe cache get Mathlib.Data.Real.Basic Mathlib.Data.Set.Basic Mathlib.Data.Finset.Basic Mathlib.Tactic.Linarith Mathlib.Tactic.NormNum Mathlib.Tactic.Ring Mathlib.Tactic.FieldSimp Mathlib.Analysis.SpecificLimits.Basic Mathlib.Algebra.BigOperators.Ring.Finset Mathlib.Algebra.Order.BigOperators.Group.Finset
 lake --wfail build
 lake env lean -DwarningAsError=true GrayZone.lean
 ```
@@ -141,7 +168,7 @@ The toolchain is pinned to **Lean 4.19.0**. Mathlib is pinned to commit **`c44e0
 The delivered sources passed both verification commands locally. The final entry-point run reports:
 
 ```text
-AXIOM AUDIT PASSED: 209 theorems; 428 safe project declarations.
+AXIOM AUDIT PASSED: 304 theorems; 578 safe project declarations.
 ```
 
 These counts include generated declarations and are verification metadata, not a measure of research novelty. The audit checks all safe `GrayZone` declarations, including private declarations, and rejects project axiom declarations and transitive logical assumptions outside **`propext`, `Classical.choice`, `Quot.sound`**. The source contains no proof placeholders, new logical axioms or native-evaluation proof shortcuts. Ordinary compiler-generated unsafe runtime helpers are not mathematical proof dependencies and are excluded from the safe-declaration audit.
@@ -190,6 +217,6 @@ Together, the studies serve complementary roles: [finite-closure foundations](ht
 
 ### Provenance
 
-This package formalizes and consolidates the v4 gray-zone assurance research. Its source archive, `gray-zone-assurance-research-v4.zip`, has SHA-256 `6c8dbb89e3b51d1108725a44a864b4f232a325891bed456dafbde2e7e9226946`. The original archive's 27 file hashes were checked before formalization. Earlier Z3 checks and finite enumerations are not assumptions of these Lean proofs and are not duplicated in this compact package.
+This package formalizes and consolidates the v4 gray-zone assurance research. Its source archive, `gray-zone-assurance-research-v4.zip`, has SHA-256 `6c8dbb89e3b51d1108725a44a864b4f232a325891bed456dafbde2e7e9226946`. The original archive's 27 file hashes were checked before formalization. Earlier Z3 checks and finite enumerations are not assumptions of these Lean proofs and are not duplicated in this compact package. The December 2026 extension adds the parameterized sharp-support, exact endpoint, certificate transport/reuse, and backward-viability reuse results inside the existing source files.
 
 Copyright © 2026 AI Assurance, Inc. All rights reserved. No patent license is granted. No copyright license is granted beyond rights required by applicable law or the hosting platform's terms. Lean, Mathlib and their dependencies retain their respective licenses.

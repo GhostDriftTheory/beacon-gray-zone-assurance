@@ -344,6 +344,75 @@ theorem demand_narrowing {C Q A Z i q L H L' H' : ℝ}
   intro w hwL hwH
   exact h w (hL.trans hwL) (hwH.trans hH)
 
+/-! ## Reuse of a revalidated finite-horizon boundary -/
+
+/-- Evaluate an unchanged earlier segment from a supplied later band.
+`none` remains the empty viable set; it is never a permission. -/
+def backwardFrom (C : ℝ) (boundary : Option Band) : List Period → Option Band
+  | [] => boundary
+  | p :: ps => predecessor C p (backwardFrom C boundary ps)
+
+/-- Dynamic-programming decomposition at any finite cut. -/
+theorem backward_append (C A Z : ℝ) (earlier later : List Period) :
+    backward C A Z (earlier ++ later) =
+    backwardFrom C (backward C A Z later) earlier := by
+  induction earlier with
+  | nil => rfl
+  | cons p ps ih =>
+      simp only [List.cons_append, backward, backwardFrom, ih]
+
+/-- A verified current suffix band suffices; its derivation need not be
+reexecuted when all relevant later inputs remain unchanged. -/
+theorem backward_cached_suffix {C A Z : ℝ} (earlier later : List Period)
+    {cached : Option Band} (hc : cached = backward C A Z later) :
+    backward C A Z (earlier ++ later) = backwardFrom C cached earlier := by
+  rw [hc, backward_append]
+
+/-- Early-stop rule: once a recomputed later band equals the previous band,
+every unchanged earlier segment gives exactly the same band. This theorem
+does not prove that any particular cache or invalidation detector is correct. -/
+theorem backward_prefix_reuse {C A Z A' Z' : ℝ} {oldLater newLater : List Period}
+    (hsame : backward C A Z oldLater = backward C A' Z' newLater)
+    (earlier : List Period) :
+    backward C A Z (earlier ++ oldLater) = backward C A' Z' (earlier ++ newLater) := by
+  rw [backward_append, backward_append, hsame]
+
+/-- Equality of the revalidated boundary preserves existence of an arbitrary
+nonanticipative safe policy, not just the computed feedback policy. -/
+theorem viability_prefix_reuse {C A Z A' Z' i : ℝ} {oldLater newLater : List Period}
+    (hsame : backward C A Z oldLater = backward C A' Z' newLater)
+    (earlier : List Period) :
+    (∃ π : Policy (earlier ++ oldLater), PolicySafe C A Z (earlier ++ oldLater) π i) ↔
+    (∃ π : Policy (earlier ++ newLater), PolicySafe C A' Z' (earlier ++ newLater) π i) := by
+  simp only [finite_horizon_iff, backward_prefix_reuse hsame earlier]
+
+/-- Equality of the revalidated suffix and unchanged earlier segment preserve
+the entire first-order menu, including the empty-suffix-band case. -/
+theorem first_order_prefix_reuse {C A Z A' Z' i q : ℝ} {p : Period}
+    {oldLater newLater : List Period}
+    (hsame : backward C A Z oldLater = backward C A' Z' newLater)
+    (earlier : List Period) :
+    (∃ κ : ℝ → Policy (earlier ++ oldLater),
+      PolicySafe C A Z (p :: (earlier ++ oldLater)) (q, κ) i) ↔
+    (∃ κ : ℝ → Policy (earlier ++ newLater),
+      PolicySafe C A' Z' (p :: (earlier ++ newLater)) (q, κ) i) := by
+  have hb := backward_prefix_reuse hsame earlier
+  cases hOld : backward C A Z (earlier ++ oldLater) with
+  | none =>
+      have hNew : backward C A' Z' (earlier ++ newLater) = none := by
+        rw [← hb, hOld]
+      constructor
+      · rintro ⟨κ, hκ⟩
+        have hm := policy_implies_member hκ
+        simp only [backward, hOld, predecessor, InBand] at hm
+      · rintro ⟨κ, hκ⟩
+        have hm := policy_implies_member hκ
+        simp only [backward, hNew, predecessor, InBand] at hm
+  | some b =>
+      have hNew : backward C A' Z' (earlier ++ newLater) = some b := by
+        rw [← hb, hOld]
+      rw [first_order_extends_iff hOld, first_order_extends_iff hNew]
+
 /-! ## Exact examples and counterexamples -/
 
 theorem forecast_budget_example : ErrorBudget 80 50 0 45 105 5 = 20 := by

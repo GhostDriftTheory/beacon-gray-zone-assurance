@@ -1,6 +1,9 @@
 import Mathlib.Data.Real.Basic
 import Mathlib.Tactic.Linarith
 import Mathlib.Tactic.NormNum
+import Mathlib.Algebra.BigOperators.Ring.Finset
+import Mathlib.Algebra.Order.BigOperators.Group.Finset
+import Mathlib.Tactic.Ring
 
 /-!
 # Audit: joint uncertainty and the required evidence budget
@@ -335,3 +338,251 @@ theorem checkAudit_box_example : checkAudit 6 6 12 0 0 6 6 6 6 = false := by
   decide +kernel
 
 end GrayZone.Audit
+
+/-!
+Exact support certificates for finite real linear constraints. This verifies
+certificates, not a floating-point optimizer or its completeness. All current
+feasibility and equality conditions must be established for each reuse.
+-/
+namespace GrayZone.Support
+
+noncomputable section
+
+open scoped BigOperators
+
+variable {I J K : Type*} [Fintype I] [Fintype J] [Fintype K]
+
+/-- Finite linear form. -/
+def dot (a x : I → ℝ) : ℝ := ∑ i, a i * x i
+
+/-- Original feasible set, independent of the certificate. -/
+def Feasible (A : J → I → ℝ) (b : J → ℝ) (x : I → ℝ) : Prop :=
+  ∀ j, dot (A j) x ≤ b j
+
+/-- Nonnegative row weights whose weighted sum recovers the objective. -/
+def Dual (A : J → I → ℝ) (c : I → ℝ) (w : J → ℝ) : Prop :=
+  (∀ j, 0 ≤ w j) ∧ ∀ i, (∑ j, w j * A j i) = c i
+
+/-- A concrete primal witness and dual certificate attain the same bound. -/
+def ExactCertificate (A : J → I → ℝ) (b : J → ℝ) (c : I → ℝ)
+    (p : I → ℝ) (w : J → ℝ) : Prop :=
+  Feasible A b p ∧ Dual A c w ∧ dot c p = dot w b
+
+/-- The certificate bound is an algebraic consequence of the original rows. -/
+theorem dual_identity {A : J → I → ℝ} {c : I → ℝ} {w : J → ℝ}
+    (h : Dual A c w) (x : I → ℝ) :
+    dot c x = dot w (fun j => dot (A j) x) := by
+  unfold dot
+  calc
+    (∑ i, c i * x i) = ∑ i, (∑ j, w j * A j i) * x i := by
+      apply Finset.sum_congr rfl
+      intro i _
+      rw [h.2 i]
+    _ = ∑ i, ∑ j, w j * A j i * x i := by
+      simp only [Finset.sum_mul]
+    _ = ∑ j, ∑ i, w j * A j i * x i := Finset.sum_comm
+    _ = ∑ j, w j * (∑ i, A j i * x i) := by
+      simp only [Finset.mul_sum, mul_assoc]
+
+theorem dual_upper {A : J → I → ℝ} {b : J → ℝ} {c x : I → ℝ}
+    {w : J → ℝ} (hd : Dual A c w) (hx : Feasible A b x) :
+    dot c x ≤ dot w b := by
+  rw [dual_identity hd x]
+  unfold dot
+  -- Each row is used with its own nonnegative weight.
+  exact Finset.sum_le_sum fun j _ => mul_le_mul_of_nonneg_left (hx j) (hd.1 j)
+
+/-- Soundness and attainment over the original real-valued feasible set. -/
+theorem exact_support {A : J → I → ℝ} {b : J → ℝ} {c p : I → ℝ}
+    {w : J → ℝ} (hc : ExactCertificate A b c p w) :
+    (∀ x, Feasible A b x → dot c x ≤ dot w b) ∧
+    ∃ x, Feasible A b x ∧ dot c x = dot w b :=
+  ⟨fun _ hx => dual_upper hc.2.1 hx, p, hc.1, hc.2.2⟩
+
+/-- Exact non-vacuous robust threshold decision, including a violating witness
+when the threshold is exceeded. -/
+theorem robust_iff_certificate_threshold {A : J → I → ℝ} {b : J → ℝ}
+    {c p : I → ℝ} {w : J → ℝ} {h : ℝ}
+    (hc : ExactCertificate A b c p w) :
+    ((∃ x, Feasible A b x) ∧ ∀ x, Feasible A b x → dot c x ≤ h) ↔
+    dot w b ≤ h := by
+  constructor
+  · intro hrob
+    simpa only [hc.2.2] using hrob.2 p hc.1
+  · intro hb
+    exact ⟨⟨p, hc.1⟩, fun x hx => (dual_upper hc.2.1 hx).trans hb⟩
+
+theorem counterexample_of_certificate {A : J → I → ℝ} {b : J → ℝ}
+    {c p : I → ℝ} {w : J → ℝ} {h : ℝ}
+    (hc : ExactCertificate A b c p w) (hbad : h < dot w b) :
+    ∃ x, Feasible A b x ∧ h < dot c x := by
+  exact ⟨p, hc.1, by simpa only [hc.2.2] using hbad⟩
+
+/-- Affine image; all original variables may be retained or projected away. -/
+def affine (T : K → I → ℝ) (offset : K → ℝ) (x : I → ℝ) : K → ℝ :=
+  fun j => dot (T j) x + offset j
+
+def pull (T : K → I → ℝ) (g : K → ℝ) : I → ℝ :=
+  fun i => ∑ j, g j * T j i
+
+def ImageWorld (A : J → I → ℝ) (b : J → ℝ)
+    (T : K → I → ℝ) (offset y : K → ℝ) : Prop :=
+  ∃ x, Feasible A b x ∧ y = affine T offset x
+
+theorem affine_identity (T : K → I → ℝ) (offset g : K → ℝ) (x : I → ℝ) :
+    dot g (affine T offset x) = dot (pull T g) x + dot g offset := by
+  have hsum : dot (pull T g) x = dot g (fun j => dot (T j) x) := by
+    unfold dot pull
+    calc
+      (∑ i, (∑ j, g j * T j i) * x i) = ∑ i, ∑ j, g j * T j i * x i := by
+        simp only [Finset.sum_mul]
+      _ = ∑ j, ∑ i, g j * T j i * x i := Finset.sum_comm
+      _ = ∑ j, g j * (∑ i, T j i * x i) := by
+        simp only [Finset.mul_sum, mul_assoc]
+  rw [hsum]
+  unfold dot affine
+  simp only [dot, mul_add, Finset.sum_add_distrib]
+
+theorem dot_scaled (a : ℝ) (c x : I → ℝ) :
+    dot (fun i => a * c i) x = a * dot c x := by
+  unfold dot
+  simp only [Finset.mul_sum, mul_assoc]
+
+/-- Positive affine transport preserves the exact robust threshold including
+attainment in the image. No inverse of the map is required; the declared target
+is exactly the image, not an arbitrary independently evidenced target domain. -/
+theorem affine_robust_iff {A : J → I → ℝ} {b : J → ℝ}
+    {c p : I → ℝ} {w : J → ℝ} (hc : ExactCertificate A b c p w)
+    (T : K → I → ℝ) (offset g : K → ℝ) {a h : ℝ}
+    (ha : 0 < a) (hpull : pull T g = fun i => a * c i) :
+    ((∃ y, ImageWorld A b T offset y) ∧
+      ∀ y, ImageWorld A b T offset y → dot g y ≤ h) ↔
+    a * dot w b + dot g offset ≤ h := by
+  constructor
+  · intro hrob
+    have hval := hrob.2 (affine T offset p) ⟨p, hc.1, rfl⟩
+    simpa only [affine_identity, hpull, dot_scaled, hc.2.2] using hval
+  · intro hb
+    refine ⟨⟨affine T offset p, p, hc.1, rfl⟩, ?_⟩
+    intro y hy
+    rcases hy with ⟨x, hx, rfl⟩
+    rw [affine_identity, hpull, dot_scaled]
+    exact (add_le_add_right (mul_le_mul_of_nonneg_left (dual_upper hc.2.1 hx) ha.le)
+      (dot g offset)).trans hb
+
+theorem dot_add_rhs (w b δ : J → ℝ) :
+    dot w (fun j => b j + δ j) = dot w b + dot w δ := by
+  unfold dot
+  simp only [mul_add, Finset.sum_add_distrib]
+
+/-- The dual part survives a right-hand-side update with fixed rows and
+objective. Current nonemptiness is explicit; the margin test alone cannot grant
+authorization or prove the existence of a feasible world. -/
+theorem rhs_update_of_margin {A : J → I → ℝ} {b δ w : J → ℝ}
+    {c : I → ℝ} {h : ℝ} (hd : Dual A c w)
+    (hne : ∃ x, Feasible A (fun j => b j + δ j) x)
+    (hm : dot w δ ≤ h - dot w b) :
+    (∃ x, Feasible A (fun j => b j + δ j) x) ∧
+    ∀ x, Feasible A (fun j => b j + δ j) x → dot c x ≤ h := by
+  refine ⟨hne, fun x hx => ?_⟩
+  have hb := dual_upper hd hx
+  rw [dot_add_rhs] at hb
+  linarith
+
+/-- The same dual is an exact current certificate iff a revalidated primal
+witness satisfies the updated rows and attains the updated bound. -/
+theorem rhs_repair_iff {A : J → I → ℝ} {b' w : J → ℝ}
+    {c p' : I → ℝ} (hd : Dual A c w) :
+    ExactCertificate A b' c p' w ↔
+    Feasible A b' p' ∧ dot c p' = dot w b' := by
+  constructor
+  · intro h
+    exact ⟨h.1, h.2.2⟩
+  · intro h
+    exact ⟨h.1, hd, h.2⟩
+
+/-- Adding a new row preserves an exact upper support if the old attaining
+witness satisfies that row. This models a new row with dual weight zero. -/
+theorem added_row_exact {A : J → I → ℝ} {b w : J → ℝ}
+    {c p a : I → ℝ} {r : ℝ} (hc : ExactCertificate A b c p w)
+    (hnew : dot a p ≤ r) :
+    (∀ x, (Feasible A b x ∧ dot a x ≤ r) → dot c x ≤ dot w b) ∧
+    ∃ x, (Feasible A b x ∧ dot a x ≤ r) ∧ dot c x = dot w b :=
+  ⟨fun _ hx => dual_upper hc.2.1 hx.1, p, ⟨hc.1, hnew⟩, hc.2.2⟩
+
+/-- Shared capped-budget family. All components and the total budget are
+checked against the original real-valued constraints. -/
+def CappedWorld (U : I → ℝ) (B : ℝ) (x : I → ℝ) : Prop :=
+  (∀ i, 0 ≤ x i ∧ x i ≤ U i) ∧ (∑ i, x i) ≤ B
+
+def CappedBound (U c : I → ℝ) (B θ : ℝ) : ℝ :=
+  θ * B + ∑ i, max (c i - θ) 0 * U i
+
+/-- A single nonnegative common-budget multiplier gives a finite upper bound
+regardless of how it is found. -/
+theorem capped_upper {U c x : I → ℝ} {B θ : ℝ} (hθ : 0 ≤ θ)
+    (hx : CappedWorld U B x) : dot c x ≤ CappedBound U c B θ := by
+  have hcomp : ∀ i, c i * x i ≤ max (c i - θ) 0 * U i + θ * x i := by
+    intro i
+    by_cases hh : c i ≤ θ
+    · rw [max_eq_right (sub_nonpos.mpr hh), zero_mul, zero_add]
+      exact mul_le_mul_of_nonneg_right hh (hx.1 i).1
+    · have hsub : 0 ≤ c i - θ := sub_nonneg.mpr (le_of_not_ge hh)
+      rw [max_eq_left hsub]
+      calc
+        c i * x i = (c i - θ) * x i + θ * x i := by ring
+        _ ≤ (c i - θ) * U i + θ * x i :=
+          add_le_add_right (mul_le_mul_of_nonneg_left (hx.1 i).2 hsub) _
+  have hs : (∑ i, c i * x i) ≤ ∑ i, (max (c i - θ) 0 * U i + θ * x i) :=
+    Finset.sum_le_sum fun i _ => hcomp i
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hs
+  have htot := mul_le_mul_of_nonneg_left hx.2 hθ
+  unfold dot CappedBound
+  linarith
+
+/-- Complementary equalities of a feasible allocation certify attainment.
+This checks the threshold and allocation supplied by a greedy procedure (or
+another method); it does not certify that the procedure always produces them. -/
+theorem capped_exact {U c p : I → ℝ} {B θ : ℝ} (hθ : 0 ≤ θ)
+    (hp : CappedWorld U B p)
+    (hcap : ∀ i, θ < c i → p i = U i)
+    (hzero : ∀ i, c i < θ → p i = 0)
+    (hbudget : θ = 0 ∨ (∑ i, p i) = B) :
+    (∀ x, CappedWorld U B x → dot c x ≤ CappedBound U c B θ) ∧
+    ∃ x, CappedWorld U B x ∧ dot c x = CappedBound U c B θ := by
+  refine ⟨fun _ hx => capped_upper hθ hx, p, hp, ?_⟩
+  have hcomp : ∀ i, c i * p i = max (c i - θ) 0 * U i + θ * p i := by
+    intro i
+    rcases lt_trichotomy (c i) θ with hh | hh | hh
+    · rw [hzero i hh, max_eq_right (sub_nonpos.mpr hh.le)]
+      ring
+    · rw [hh]
+      simp
+    · rw [hcap i hh, max_eq_left (sub_nonneg.mpr hh.le)]
+      ring
+  have hs : (∑ i, c i * p i) = ∑ i, (max (c i - θ) 0 * U i + θ * p i) :=
+    Finset.sum_congr rfl fun i _ => hcomp i
+  rw [Finset.sum_add_distrib, ← Finset.mul_sum] at hs
+  have ht : θ * (∑ i, p i) = θ * B := by
+    rcases hbudget with hh | hh
+    · simp [hh]
+    · rw [hh]
+  unfold dot CappedBound
+  rw [hs, ht, add_comm]
+
+theorem capped_robust_iff {U c p : I → ℝ} {B θ h : ℝ} (hθ : 0 ≤ θ)
+    (hp : CappedWorld U B p)
+    (hcap : ∀ i, θ < c i → p i = U i)
+    (hzero : ∀ i, c i < θ → p i = 0)
+    (hbudget : θ = 0 ∨ (∑ i, p i) = B) :
+    ((∃ x, CappedWorld U B x) ∧ ∀ x, CappedWorld U B x → dot c x ≤ h) ↔
+    CappedBound U c B θ ≤ h := by
+  obtain ⟨hu, x, hx, hex⟩ := capped_exact hθ hp hcap hzero hbudget
+  constructor
+  · intro hr
+    simpa only [hex] using hr.2 x hx
+  · intro hb
+    exact ⟨⟨p, hp⟩, fun y hy => (hu y hy).trans hb⟩
+
+end
+end GrayZone.Support
